@@ -1,0 +1,11 @@
+{
+  "appId": "com.minhaagenda.app",
+  "appName": "Minha Agenda",
+  "webDir": "build",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
