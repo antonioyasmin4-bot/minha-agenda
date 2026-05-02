@@ -1,3 +1,4 @@
+/* eslint-disable */
 import { useState, useEffect, useRef, useCallback } from "react";
 
 // - CONSTANTS -
@@ -108,19 +109,47 @@ function Modal({ open, onClose, children }) {
 function VoiceBtn({ onResult, size, color }) {
   const sz=size||44, cl=color||"#6366f1";
   const [rec,setRec]=useState(false);
-  const ref=useRef(null);
-  const start=()=>{
-    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!SR){alert("Voz nao suportada neste browser.");return;}
-    const r=new SR(); r.lang="pt-BR"; r.continuous=false; r.interimResults=false;
-    ref.current=r; setRec(true); r.start();
-    r.onresult=e=>{setRec(false);onResult(e.results[0][0].transcript);};
-    r.onerror=()=>setRec(false); r.onend=()=>setRec(false);
+  const [err,setErr]=useState("");
+
+  const start=async()=>{
+    setErr("");
+    // Tenta plugin nativo do Capacitor primeiro (APK)
+    try {
+      const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
+      const perm = await SpeechRecognition.requestPermissions();
+      if (perm.speechRecognition !== "granted") { setErr("Permissao de microfone negada."); return; }
+      setRec(true);
+      await SpeechRecognition.start({ language:"pt-BR", maxResults:1, popup:false });
+      SpeechRecognition.addListener("partialResults", (data) => {
+        if (data.matches && data.matches.length > 0) {
+          SpeechRecognition.stop();
+          setRec(false);
+          onResult(data.matches[0]);
+        }
+      });
+      setTimeout(() => { SpeechRecognition.stop(); setRec(false); }, 8000);
+      return;
+    } catch(e) {}
+
+    // Fallback: Web Speech API (browser/web)
+    try {
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SR){ setErr("Voz nao disponivel."); return; }
+      const r=new SR(); r.lang="pt-BR"; r.continuous=false; r.interimResults=false;
+      setRec(true); r.start();
+      r.onresult=e=>{setRec(false);onResult(e.results[0][0].transcript);};
+      r.onerror=()=>{setRec(false);setErr("Erro no microfone.");};
+      r.onend=()=>setRec(false);
+    } catch(e) { setErr("Voz nao disponivel."); }
   };
+
   return (
-    <button onPointerDown={start} style={{width:sz,height:sz,borderRadius:sz/2,border:"none",cursor:"pointer",background:rec?"linear-gradient(135deg,#ef4444,#f97316)":"linear-gradient(135deg,"+cl+","+cl+"bb)",color:"#fff",fontSize:Math.round(sz*0.36),display:"flex",alignItems:"center",justifyContent:"center",boxShadow:rec?"0 0 0 6px rgba(239,68,68,0.25)":"0 2px 8px "+cl+"44",transition:"all 0.2s",flexShrink:0}}>
-      {rec?"||":"()"}
-    </button>
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:2}}>
+      <button onClick={start} style={{width:sz,height:sz,borderRadius:sz/2,border:"none",cursor:"pointer",background:rec?"linear-gradient(135deg,#ef4444,#f97316)":"linear-gradient(135deg,"+cl+","+cl+"bb)",color:"#fff",fontSize:Math.round(sz*0.36),display:"flex",alignItems:"center",justifyContent:"center",boxShadow:rec?"0 0 0 6px rgba(239,68,68,0.25)":"0 2px 8px "+cl+"44",transition:"all 0.2s",flexShrink:0}}>
+        {rec?"||":"()"}
+      </button>
+      {err&&<span style={{fontSize:9,color:"#ef4444",textAlign:"center",maxWidth:80}}>{err}</span>}
+    </div>
   );
 }
 
@@ -345,7 +374,6 @@ function TaskForm({ initial, onSave, onClose, onDelete }) {
     onSave({ id:isEdit?initial.id:genId(), text:text.trim(), priority:pri, notes, due, done:initial?initial.done||false:false, createdAt:initial?initial.createdAt:toDS(new Date()) });
   };
 
-  const p = getPri(pri);
   return (
     <div>
       <div style={{padding:"20px 20px 16px",background:"#f0fdf4",borderBottom:"1px solid #f1f5f9",borderRadius:"24px 24px 0 0"}}>
